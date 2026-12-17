@@ -36,6 +36,10 @@ import {
 } from '../telemetry/types.js';
 import { handleFallback } from '../fallback/handler.js';
 import { uiTelemetryService } from '../telemetry/uiTelemetry.js';
+import {
+  optimizeOpenAICompatible,
+  stableRegistryTools,
+} from './openaiContentGenerator/infra.js';
 
 export enum StreamEventType {
   /** A regular content chunk from the API. */
@@ -489,7 +493,11 @@ export class GeminiChat {
   }
 
   setTools(tools: Tool[]): void {
-    this.generationConfig.tools = tools;
+    this.generationConfig.tools = optimizeOpenAICompatible(
+      this.config.getContentGeneratorConfig(),
+    )
+      ? stableRegistryTools(this.generationConfig.tools, tools)
+      : tools;
   }
 
   async maybeIncludeSchemaDepthContext(error: StructuredError): Promise<void> {

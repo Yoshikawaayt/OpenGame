@@ -1,6 +1,13 @@
+import type OpenAI from 'openai';
+import { createHash } from 'node:crypto';
 import type { Config } from '../../../config/config.js';
 import type { ContentGeneratorConfig } from '../../contentGenerator.js';
+import { optimizeOpenRouter } from '../infra.js';
 import { DefaultOpenAICompatibleProvider } from './default.js';
+
+type OpenRouterChatRequest = OpenAI.Chat.ChatCompletionCreateParams & {
+  session_id?: string;
+};
 
 export class OpenRouterOpenAICompatibleProvider extends DefaultOpenAICompatibleProvider {
   constructor(
@@ -27,5 +34,35 @@ export class OpenRouterOpenAICompatibleProvider extends DefaultOpenAICompatibleP
       'HTTP-Referer': 'https://github.com/leigest519/OpenGame.git',
       'X-Title': 'OpenGame',
     };
+  }
+
+  override buildRequest(
+    request: OpenRouterChatRequest,
+    userPromptId: string,
+  ): OpenRouterChatRequest {
+    const result: OpenRouterChatRequest = super.buildRequest(
+      request,
+      userPromptId,
+    );
+    // OpenRouter caches OpenAI prompts automatically. Sticky routing is a
+    // separate opt-in because it can affect which provider serves a request.
+    if (
+      !optimizeOpenRouter(this.contentGeneratorConfig) ||
+      process.env['OPENGAME_ENABLE_OPENROUTER_STICKY_ROUTING'] !== 'true' ||
+      this.contentGeneratorConfig.disableCacheControl ||
+      result.session_id !== undefined ||
+      result.prompt_cache_key !== undefined ||
+      !/^openai\/gpt-/.test(result.model)
+    ) {
+      return result;
+    }
+
+    const sessionId = this.cliConfig.getSessionId();
+    if (sessionId) {
+      result.session_id = createHash('sha256')
+        .update(JSON.stringify([sessionId, result.model]))
+        .digest('hex');
+    }
+    return result;
   }
 }
