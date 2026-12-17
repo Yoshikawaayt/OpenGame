@@ -96,6 +96,23 @@ class GenerateGDDInvocation extends BaseToolInvocation<
       const result = await this.callModel(systemPrompt, userPrompt, signal);
       const response = this.formatResult(result);
 
+      if (process.env.OPENGAME_OVGL_RESEARCH_MODE === '1') {
+        return {
+          llmContent: `<gdd-content>
+${response}
+</gdd-content>
+
+<system-reminder>
+GDD DRAFT GENERATED for archetype: **${this.params.archetype}**
+Save the content between <gdd-content> tags to GAME_DESIGN_DRAFT.md.
+Proceed to Phase 2.5 and follow the loaded ovgl-research-game skill.
+If a research decision is required, record the question and wait for the user's answer.
+Proceed to Phase 3 only after the research specification permits implementation and the final GAME_DESIGN.md is saved.
+</system-reminder>`,
+          returnDisplay: this.formatDisplayOutput(response),
+        };
+      }
+
       const llmContent = `<gdd-content>
 ${response}
 </gdd-content>

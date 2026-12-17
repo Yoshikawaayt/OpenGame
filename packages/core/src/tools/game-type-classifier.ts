@@ -313,6 +313,22 @@ Remember: Think about GRAVITY, PERSPECTIVE, and MOVEMENT TYPE. Output JSON only.
   }
 
   private formatLLMContent(result: ClassificationResult): string {
+    if (process.env.OPENGAME_OVGL_RESEARCH_MODE === '1') {
+      return `<classification>
+Archetype: ${result.archetype}
+Reasoning: ${result.reasoning}
+
+Physics Profile:
+- Has Gravity: ${result.physicsProfile.hasGravity}
+- Perspective: ${result.physicsProfile.perspective}
+- Movement Type: ${result.physicsProfile.movementType}
+</classification>
+
+<system-reminder>
+Follow the OVGL research mode system prompt to scaffold the classified archetype.
+Then generate a GDD draft for the user's game idea and specified research conditions.
+</system-reminder>`;
+    }
     // Use environment variables if available, fallback to relative paths
     const templatesDir = process.env.GAME_TEMPLATES_DIR || '../../templates';
     const docsDir = process.env.GAME_DOCS_DIR || '../../docs';

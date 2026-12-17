@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: "Prototype metadata. Confirm authorship and bibliographic details before academic citation."
+title: "OVGL Research Game Instruction Package (Prototype)"
+version: "0.1.0"
+type: software
+authors:
+  - name: "OVGL Research Game prototype contributors"

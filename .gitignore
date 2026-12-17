@@ -33,6 +33,8 @@ Thumbs.db
 
 # Ignore built ts files
 dist
+!ovgl-research-game/dist/
+!ovgl-research-game/dist/ovgl-instructions.md
 
 # Docker folder to help skip auth refreshes
 .docker

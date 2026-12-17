@@ -248,6 +248,14 @@ OpenGame's agent is bootstrapped with **Game Skill**, a reusable capability spli
 
 Together they let the agent move from "writes plausible code" to "ships a working game."
 
+## OVGL Research Game Prototype
+
+This fork includes an experimental OVGL research-game design instruction package with replaceable provisional requirements, a standalone Markdown distribution, and an OpenGame adapter for interactive review of the GDD before implementation.
+
+- [共通指示パッケージと利用方法](ovgl-research-game/README.md)
+- [共通指示（Markdown）](ovgl-research-game/dist/ovgl-instructions.md)
+- [OpenGameとの連携・起動方法](ovgl-research-game/adapters/opengame/README.md)
+
 ## Configuration
 
 OpenGame can be configured via `settings.json`, environment variables, and CLI flags.
