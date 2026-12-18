@@ -9,6 +9,7 @@ import { ToolErrorType } from './tool-error.js';
 import type { Config } from '../config/config.js';
 import { ToolNames, ToolDisplayNames } from './tool-names.js';
 import { resolveProviderConfig } from '../services/providerConfig.js';
+import { sendAuxiliaryChat } from '../core/openaiContentGenerator/auxiliaryChat.js';
 
 export interface GameTypeClassifierParams {
   /**
@@ -23,17 +24,6 @@ export interface ClassifierModelConfig {
   modelName: string;
   temperature?: number;
   timeout?: number;
-}
-
-interface ChatCompletionResponse {
-  choices?: Array<{
-    message?: {
-      content?: string;
-    };
-  }>;
-  error?: {
-    message: string;
-  };
 }
 
 /**
@@ -213,35 +203,30 @@ Remember: Think about GRAVITY, PERSPECTIVE, and MOVEMENT TYPE. Output JSON only.
     const payload = {
       model: this.modelConfig.modelName,
       messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
+        { role: 'system' as const, content: systemPrompt },
+        { role: 'user' as const, content: userPrompt },
       ],
       temperature: this.modelConfig.temperature ?? 0.3, // Lower temp for classification
       max_tokens: 500,
-      stream: false,
+      stream: false as const,
     };
 
-    const response = await fetch(
-      `${this.modelConfig.baseUrl}/chat/completions`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.modelConfig.apiKey}`,
-        },
-        body: JSON.stringify(payload),
-        signal,
-      },
+    const data = await sendAuxiliaryChat(
+      this.config,
+      this.modelConfig.baseUrl,
+      'classify-game-type',
+      payload,
+      (body) =>
+        fetch(`${this.modelConfig.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.modelConfig.apiKey}`,
+          },
+          body,
+          signal,
+        }),
     );
-
-    if (!response.ok) {
-      const errorBody = await response.text();
-      throw new Error(
-        `API Request Failed: ${response.status} ${response.statusText} - ${errorBody}`,
-      );
-    }
-
-    const data = (await response.json()) as ChatCompletionResponse;
 
     if (data.error) {
       throw new Error(`Model API Error: ${data.error.message}`);

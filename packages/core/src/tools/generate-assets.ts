@@ -733,7 +733,7 @@ CODING INSTRUCTION (Phaser 3):
       console.log(`[GenerateAssets] Trying ABC notation via LLM...`);
       let abcNotation: string | null = null;
       try {
-        abcNotation = await this.modelRouter.generateABC(req);
+        abcNotation = await this.modelRouter.generateABC(req, this.config);
         console.log(
           `[GenerateAssets] ABC notation generated (${abcNotation.length} chars)`,
         );

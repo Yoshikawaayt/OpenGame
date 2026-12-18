@@ -14,6 +14,9 @@ import type { ContentGeneratorConfig } from '../contentGenerator.js';
 import type { OpenAICompatibleProvider } from './provider/index.js';
 import { OpenAIContentConverter } from './converter.js';
 import type { ErrorHandler, RequestContext } from './errorHandler.js';
+import { startOpenRouterUsage } from './openRouterUsage.js';
+
+type UsageRecorder = ReturnType<typeof startOpenRouterUsage>;
 
 export interface PipelineConfig {
   cliConfig: Config;
@@ -44,7 +47,7 @@ export class ContentGenerationPipeline {
       request,
       userPromptId,
       false,
-      async (openaiRequest) => {
+      async (openaiRequest, _context, usage) => {
         const openaiResponse = (await this.client.chat.completions.create(
           openaiRequest,
           {
@@ -52,6 +55,8 @@ export class ContentGenerationPipeline {
           },
         )) as OpenAI.Chat.ChatCompletion;
 
+        usage?.observe(openaiResponse);
+        usage?.finish('completed');
         const geminiResponse =
           this.converter.convertOpenAIResponseToGemini(openaiResponse);
 
@@ -68,7 +73,7 @@ export class ContentGenerationPipeline {
       request,
       userPromptId,
       true,
-      async (openaiRequest, context) => {
+      async (openaiRequest, context, usage) => {
         // Stage 1: Create OpenAI stream
         const stream = (await this.client.chat.completions.create(
           openaiRequest,
@@ -78,7 +83,7 @@ export class ContentGenerationPipeline {
         )) as AsyncIterable<OpenAI.Chat.ChatCompletionChunk>;
 
         // Stage 2: Process stream with conversion and logging
-        return this.processStreamWithLogging(stream, context, request);
+        return this.processStreamWithLogging(stream, context, request, usage);
       },
     );
   }
@@ -96,6 +101,7 @@ export class ContentGenerationPipeline {
     stream: AsyncIterable<OpenAI.Chat.ChatCompletionChunk>,
     context: RequestContext,
     request: GenerateContentParameters,
+    usage: UsageRecorder,
   ): AsyncGenerator<GenerateContentResponse> {
     const collectedGeminiResponses: GenerateContentResponse[] = [];
 
@@ -108,6 +114,7 @@ export class ContentGenerationPipeline {
     try {
       // Stage 2a: Convert and yield each chunk while preserving original
       for await (const chunk of stream) {
+        usage?.observe(chunk);
         const response = this.converter.convertOpenAIChunkToGemini(chunk);
 
         // Stage 2b: Filter empty responses to avoid downstream issues
@@ -140,6 +147,9 @@ export class ContentGenerationPipeline {
       }
 
       // Stage 2d: If there's still a pending finish response at the end, yield it
+      usage?.finish(
+        request.config?.abortSignal?.aborted ? 'cancelled' : 'completed',
+      );
       if (pendingFinishResponse) {
         yield pendingFinishResponse;
       }
@@ -147,11 +157,17 @@ export class ContentGenerationPipeline {
       // Stage 2e: Stream completed successfully
       context.duration = Date.now() - context.startTime;
     } catch (error) {
+      usage?.finish(
+        request.config?.abortSignal?.aborted ? 'cancelled' : 'error',
+      );
       // Clear streaming tool calls on error to prevent data pollution
       this.converter.resetStreamingToolCalls();
 
       // Use shared error handling logic
       await this.handleError(error, context, request);
+    } finally {
+      // A consumer can stop iterating without throwing or receiving usage.
+      usage?.finish('cancelled');
     }
   }
 
@@ -338,9 +354,11 @@ export class ContentGenerationPipeline {
     executor: (
       openaiRequest: OpenAI.Chat.ChatCompletionCreateParams,
       context: RequestContext,
+      usage: UsageRecorder,
     ) => Promise<T>,
   ): Promise<T> {
     const context = this.createRequestContext(userPromptId, isStreaming);
+    let usage: UsageRecorder;
 
     try {
       const openaiRequest = await this.buildRequest(
@@ -349,11 +367,20 @@ export class ContentGenerationPipeline {
         isStreaming,
       );
 
-      const result = await executor(openaiRequest, context);
+      usage = startOpenRouterUsage(
+        this.config.cliConfig,
+        this.contentGeneratorConfig.baseUrl ?? process.env['OPENAI_BASE_URL'],
+        'agent',
+        openaiRequest,
+      );
+      const result = await executor(openaiRequest, context, usage);
 
       context.duration = Date.now() - context.startTime;
       return result;
     } catch (error) {
+      usage?.finish(
+        request.config?.abortSignal?.aborted ? 'cancelled' : 'error',
+      );
       // Use shared error handling logic
       return await this.handleError(error, context, request);
     }

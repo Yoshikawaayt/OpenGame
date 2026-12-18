@@ -30,6 +30,7 @@ describe('OpenGame infrastructure opt-in', () => {
   beforeEach(() => {
     vi.stubEnv(flag, 'true');
     vi.stubEnv(stickyFlag, 'false');
+    vi.stubEnv('OPENGAME_ENABLE_OPENROUTER_EXPLICIT_CACHE', 'false');
     config = {
       authType: AuthType.USE_OPENAI,
       model: request.model,

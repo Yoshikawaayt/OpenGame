@@ -11,13 +11,18 @@ export function optimizeOpenAI(config?: ContentGeneratorConfig): boolean {
   );
 }
 
+export function isOpenRouterEndpoint(endpoint?: string): boolean {
+  return (
+    !!endpoint &&
+    /^https:\/\/(?:(?:eu|us)\.)?openrouter\.ai\/api\/v1\/?$/.test(endpoint)
+  );
+}
+
 export function optimizeOpenRouter(config?: ContentGeneratorConfig): boolean {
-  const endpoint = config?.baseUrl ?? process.env['OPENAI_BASE_URL'];
   return (
     process.env['OPENGAME_ENABLE_INFRA_OPTIMIZATION'] === 'true' &&
     config?.authType === 'openai' &&
-    !!endpoint &&
-    /^https:\/\/(?:(?:eu|us)\.)?openrouter\.ai\/api\/v1\/?$/.test(endpoint)
+    isOpenRouterEndpoint(config.baseUrl ?? process.env['OPENAI_BASE_URL'])
   );
 }
 

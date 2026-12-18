@@ -13,6 +13,7 @@
  */
 
 import { createImageService, type IImageService } from './assetImageService.js';
+import type { Config } from '../config/config.js';
 import {
   createVideoService,
   type IVideoService,
@@ -172,11 +173,14 @@ export class ModelRouter {
 
   // ============== Audio Operations ==============
 
-  async generateABC(request: AudioRequest): Promise<string> {
+  async generateABC(
+    request: AudioRequest,
+    cliConfig?: Config,
+  ): Promise<string> {
     console.log(
       `[ModelRouter] Routing ABC generation to ${this.audioConfig?.provider ?? 'disabled'}`,
     );
-    return this.audioService.generateABC(request);
+    return this.audioService.generateABC(request, cliConfig);
   }
 
   async generateAudioFromABC(

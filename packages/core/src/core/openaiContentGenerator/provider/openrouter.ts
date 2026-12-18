@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { Config } from '../../../config/config.js';
 import type { ContentGeneratorConfig } from '../../contentGenerator.js';
 import { optimizeOpenRouter } from '../infra.js';
+import { withOpenRouterCache } from '../openRouterCache.js';
 import { DefaultOpenAICompatibleProvider } from './default.js';
 
 type OpenRouterChatRequest = OpenAI.Chat.ChatCompletionCreateParams & {
@@ -40,16 +41,18 @@ export class OpenRouterOpenAICompatibleProvider extends DefaultOpenAICompatibleP
     request: OpenRouterChatRequest,
     userPromptId: string,
   ): OpenRouterChatRequest {
-    const result: OpenRouterChatRequest = super.buildRequest(
-      request,
-      userPromptId,
-    );
+    const base = super.buildRequest(request, userPromptId);
+    if (
+      !optimizeOpenRouter(this.contentGeneratorConfig) ||
+      this.contentGeneratorConfig.disableCacheControl
+    ) {
+      return base;
+    }
+    const result: OpenRouterChatRequest = withOpenRouterCache(base, 'agent');
     // OpenRouter caches OpenAI prompts automatically. Sticky routing is a
     // separate opt-in because it can affect which provider serves a request.
     if (
-      !optimizeOpenRouter(this.contentGeneratorConfig) ||
       process.env['OPENGAME_ENABLE_OPENROUTER_STICKY_ROUTING'] !== 'true' ||
-      this.contentGeneratorConfig.disableCacheControl ||
       result.session_id !== undefined ||
       result.prompt_cache_key !== undefined ||
       !/^openai\/gpt-/.test(result.model)

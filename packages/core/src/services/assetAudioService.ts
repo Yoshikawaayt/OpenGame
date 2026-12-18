@@ -9,6 +9,8 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import { BaseService } from './assetBaseService.js';
+import type { Config } from '../config/config.js';
+import { sendAuxiliaryChat } from '../core/openaiContentGenerator/auxiliaryChat.js';
 import type {
   AudioModelConfig,
   AudioRequest,
@@ -597,7 +599,10 @@ export class OpenAICompatAudioService extends BaseService {
     this.config = config;
   }
 
-  async generateABC(request: AudioRequest): Promise<string> {
+  async generateABC(
+    request: AudioRequest,
+    cliConfig?: Config,
+  ): Promise<string> {
     this.log(
       `Generating ABC notation via OpenAI-compat: ${request.description.substring(0, 50)}...`,
     );
@@ -616,32 +621,28 @@ export class OpenAICompatAudioService extends BaseService {
     const payload = {
       model: this.config.modelNameChat,
       messages: [
-        { role: 'system', content: ABC_SYSTEM_PROMPT },
-        { role: 'user', content: userPrompt },
+        { role: 'system' as const, content: ABC_SYSTEM_PROMPT },
+        { role: 'user' as const, content: userPrompt },
       ],
       max_tokens: this.config.maxTokens || 2048,
       temperature: 1.5,
     };
 
-    const response = await this.fetchWithRetry(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.config.apiKey}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text();
-      throw new Error(
-        `OpenAI-compat chat API failed: ${response.status} - ${errorBody}`,
-      );
-    }
-
-    const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
+    const data = await sendAuxiliaryChat(
+      cliConfig,
+      this.config.baseUrl,
+      'generate-abc',
+      payload,
+      (body) =>
+        this.fetchWithRetry(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.config.apiKey}`,
+          },
+          body,
+        }),
+    );
     const content = data.choices?.[0]?.message?.content;
     if (!content) {
       throw new Error('OpenAI-compat chat API returned no content');
@@ -674,7 +675,7 @@ export class OpenAICompatAudioService extends BaseService {
 // ============== Audio Service Interface ==============
 
 export interface IAudioService {
-  generateABC(request: AudioRequest): Promise<string>;
+  generateABC(request: AudioRequest, cliConfig?: Config): Promise<string>;
 }
 
 // ============== Factory ==============

@@ -9,6 +9,7 @@ import { ToolErrorType } from './tool-error.js';
 import type { Config } from '../config/config.js';
 import { ToolNames, ToolDisplayNames } from './tool-names.js';
 import { resolveProviderConfig } from '../services/providerConfig.js';
+import { sendAuxiliaryChat } from '../core/openaiContentGenerator/auxiliaryChat.js';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 
@@ -46,17 +47,6 @@ export interface GDDModelConfig {
   modelName: string;
   temperature?: number;
   timeout?: number;
-}
-
-interface ChatCompletionResponse {
-  choices?: Array<{
-    message?: {
-      content?: string;
-    };
-  }>;
-  error?: {
-    message: string;
-  };
 }
 
 class GenerateGDDInvocation extends BaseToolInvocation<
@@ -1190,34 +1180,31 @@ List which tower types are available in each level. Early levels may restrict to
     const payload = {
       model: this.modelConfig.modelName,
       messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
+        { role: 'system' as const, content: systemPrompt },
+        { role: 'user' as const, content: userPrompt },
       ],
       thinking: { type: 'enabled' },
       temperature: this.modelConfig.temperature ?? 0.7,
       max_tokens: 10000,
-      stream: false,
+      stream: false as const,
     };
 
-    const response = await fetch(
-      `${this.modelConfig.baseUrl}/chat/completions`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.modelConfig.apiKey}`,
-        },
-        body: JSON.stringify(payload),
-        signal,
-      },
+    const data = await sendAuxiliaryChat(
+      this.config,
+      this.modelConfig.baseUrl,
+      'generate-gdd',
+      payload,
+      (body) =>
+        fetch(`${this.modelConfig.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.modelConfig.apiKey}`,
+          },
+          body,
+          signal,
+        }),
     );
-
-    if (!response.ok) {
-      const errorBody = await response.text();
-      throw new Error(`API Request Failed: ${response.status} - ${errorBody}`);
-    }
-
-    const data = (await response.json()) as ChatCompletionResponse;
 
     if (data.error) {
       throw new Error(`Model API Error: ${data.error.message}`);
