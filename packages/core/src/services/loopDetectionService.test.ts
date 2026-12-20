@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { Content } from '@google/genai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../config/config.js';
 import type { GeminiClient } from '../core/client.js';
@@ -734,6 +735,37 @@ describe('LoopDetectionService LLM Checks', () => {
     service.reset('next');
     await advanceTurns(29);
     expect(await service.turnStarted(abortController.signal)).toBe(false);
+  });
+
+  it('continues through multiple high confidence checks while distinct writes succeed', async () => {
+    const writes = (text: string): Content[] => [
+      {
+        role: 'model',
+        parts: [{ functionCall: { name: 'edit', args: { new_string: text } } }],
+      },
+      {
+        role: 'user',
+        parts: [
+          {
+            functionResponse: { name: 'edit', response: { output: 'updated' } },
+          },
+        ],
+      },
+    ];
+    vi.mocked(mockGeminiClient.getHistory).mockReturnValue(writes('first'));
+    mockBaseLlmClient.generateJson = vi
+      .fn()
+      .mockResolvedValue({ confidence: 0.97 });
+    await advanceTurns(29);
+    expect(await service.turnStarted(abortController.signal)).toBe(false);
+    vi.mocked(mockGeminiClient.getHistory).mockReturnValue([
+      ...writes('first'),
+      ...writes('second'),
+    ]);
+    await advanceTurns(4);
+    expect(await service.turnStarted(abortController.signal)).toBe(false);
+    await advanceTurns(4);
+    expect(await service.turnStarted(abortController.signal)).toBe(true);
   });
 
   it('should not detect a loop when confidence is low', async () => {

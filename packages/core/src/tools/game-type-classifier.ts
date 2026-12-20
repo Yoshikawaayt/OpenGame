@@ -345,7 +345,7 @@ GAME TYPE CLASSIFIED: **${result.archetype}**
 Run from the project root using run_shell_command (omit directory):
 \`node "${script}" ${result.archetype}\`
 
-Check that the copy succeeded. Reuse existing files on resume. Before the first build run \`npm install --no-audit --no-fund\` in the game project.
+The command copies the template and installs dependencies. Reuse existing files on resume. If installation fails, retry it without copying files again. Before the first build, if dependencies are missing, run \`npm install --no-audit --no-fund\` in the game project.
 
 ## After Scaffolding: Proceed to Phase 2 (GDD Generation)
 

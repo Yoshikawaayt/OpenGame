@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +58,22 @@ export function scaffold(project, archetype) {
   });
 }
 
+export function installDependencies(project) {
+  // npm.cmd is a shell entry point on Windows. All arguments are fixed, and
+  // the project directory is passed separately instead of interpolated.
+  const isWindows = process.platform === 'win32';
+  const result = spawnSync(
+    isWindows ? 'npm.cmd' : 'npm',
+    ['install', '--no-audit', '--no-fund'],
+    { cwd: project, stdio: 'inherit', shell: isWindows },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0)
+    throw new Error(
+      `npm install failed (exit ${result.status ?? result.signal})`,
+    );
+}
+
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
@@ -64,6 +81,7 @@ if (
   try {
     scaffold(process.cwd(), process.argv[2]);
     console.log(`Scaffolded ${process.argv[2]} in ${process.cwd()}`);
+    installDependencies(process.cwd());
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

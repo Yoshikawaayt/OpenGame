@@ -32,7 +32,7 @@ Uses **Physics-First Logic** (not genre names):
 node "{TEMPLATES_DIR}/../scripts/scaffold.mjs" ARCHETYPE
 ```
 
-Check the exit code. Reuse a complete existing scaffold when resuming. Proceed to Phase 2 only after the template and documentation are available.
+This command copies the template and installs its dependencies. Check the exit code. Reuse a complete existing scaffold when resuming. If copying succeeds but installation fails, retry npm install without copying files again. Proceed to Phase 2 only after the template and documentation are available.
 
 ### Phase 2: Game Design
 

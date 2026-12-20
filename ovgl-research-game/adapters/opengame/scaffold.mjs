@@ -1,3 +1,4 @@
+import { installDependencies } from '../../../agent-test/scripts/scaffold.mjs';
 import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,6 +57,7 @@ if (
   try {
     scaffold(process.cwd(), process.argv[2]);
     console.log(`Scaffolded ${process.argv[2]} in ${process.cwd()}`);
+    installDependencies(process.cwd());
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

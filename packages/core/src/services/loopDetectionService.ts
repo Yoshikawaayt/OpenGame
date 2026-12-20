@@ -91,7 +91,7 @@ export class LoopDetectionService {
   private turnsInCurrentPrompt = 0;
   private llmCheckInterval = DEFAULT_LLM_CHECK_INTERVAL;
   private lastCheckTurn = 0;
-  private pendingLoopConfirmation = false;
+  private readonly completedWriteKeys = new Set<string>();
 
   // Session-level disable flag
   private disabledForSession = false;
@@ -390,6 +390,39 @@ export class LoopDetectionService {
     return recentHistory;
   }
 
+  private recordWriteProgress(history: Content[]): boolean {
+    const pendingWrites = new Map<string, string[]>();
+    let progress = false;
+
+    for (const entry of history) {
+      for (const part of entry.parts ?? []) {
+        const call = part.functionCall;
+        if (call?.name === 'edit' || call?.name === 'write_file') {
+          const keys = pendingWrites.get(call.name) ?? [];
+          keys.push(
+            this.getToolCallKey({ name: call.name, args: call.args ?? {} }),
+          );
+          pendingWrites.set(call.name, keys);
+        }
+        const response = part.functionResponse;
+        if (!response?.name) continue;
+        const key = pendingWrites.get(response.name)?.shift();
+        if (
+          !key ||
+          !response.response?.['output'] ||
+          response.response['error']
+        ) {
+          continue;
+        }
+        if (!this.completedWriteKeys.has(key)) {
+          this.completedWriteKeys.add(key);
+          progress = true;
+        }
+      }
+    }
+    return progress;
+  }
+
   private async checkForLoopWithLLM(signal: AbortSignal) {
     const recentHistory = this.config
       .getGeminiClient()
@@ -397,6 +430,7 @@ export class LoopDetectionService {
       .slice(-LLM_LOOP_CHECK_HISTORY_COUNT);
 
     const trimmedHistory = this.trimRecentHistory(recentHistory);
+    const madeWriteProgress = this.recordWriteProgress(trimmedHistory);
 
     const taskPrompt = `Please analyze the conversation history to determine the possibility that the conversation is stuck in a repetitive, non-productive state. Provide your response in the requested JSON format.`;
 
@@ -438,21 +472,9 @@ export class LoopDetectionService {
 
     if (typeof result['confidence'] === 'number') {
       if (result['confidence'] > 0.9) {
-        // A sequence of distinct successful edits can look repetitive. Give the
-        // model one short interval to confirm, never bypass exact loop checks.
-        const recentWrite = trimmedHistory
-          .slice(-10)
-          .some((entry) =>
-            entry.parts?.some(
-              ({ functionResponse: response }) =>
-                (response?.name === 'edit' ||
-                  response?.name === 'write_file') &&
-                response.response?.['output'] &&
-                !response.response['error'],
-            ),
-          );
-        if (recentWrite && !this.pendingLoopConfirmation) {
-          this.pendingLoopConfirmation = true;
+        // Distinct successful edits are observable progress even when a model
+        // classifies a sequence of similar operations as a cognitive loop.
+        if (madeWriteProgress) {
           this.llmCheckInterval = MIN_LLM_CHECK_INTERVAL;
           return false;
         }
@@ -465,7 +487,6 @@ export class LoopDetectionService {
         );
         return true;
       } else {
-        this.pendingLoopConfirmation = false;
         this.llmCheckInterval = Math.round(
           MIN_LLM_CHECK_INTERVAL +
             (MAX_LLM_CHECK_INTERVAL - MIN_LLM_CHECK_INTERVAL) *
@@ -504,6 +525,6 @@ export class LoopDetectionService {
     this.turnsInCurrentPrompt = 0;
     this.llmCheckInterval = DEFAULT_LLM_CHECK_INTERVAL;
     this.lastCheckTurn = 0;
-    this.pendingLoopConfirmation = false;
+    this.completedWriteKeys.clear();
   }
 }
