@@ -5,6 +5,7 @@ import {
   type ToolInvocation,
   type ToolResult,
 } from './tools.js';
+import { checkResearchReview } from './ovgl-review.js';
 import type { Config } from '../config/config.js';
 import { ToolNames, ToolDisplayNames } from './tool-names.js';
 import { AutoTiler } from '../services/auto-tiler.js';
@@ -108,6 +109,8 @@ class GenerateTilemapInvocation extends BaseToolInvocation<
   }
 
   async execute(_signal: AbortSignal): Promise<ToolResult> {
+    const blocked = await checkResearchReview(this.config);
+    if (blocked) return blocked;
     const workspaceDir = this.config.getWorkspaceContext().getDirectories()[0];
     const targetDirName =
       this.params.output_dir_name || path.join('public', 'assets');

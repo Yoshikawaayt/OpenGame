@@ -1,0 +1,53 @@
+{
+  "version": "0.2.0",
+  "selection": {
+    "date": "2026-12-18",
+    "source": "https://app.notion.com/p/43901131db7c800eb8f2ebe8da724d1a",
+    "adopted": [
+      "R01",
+      "R02",
+      "R03",
+      "R04",
+      "R05",
+      "R06",
+      "R08",
+      "R09",
+      "R10",
+      "R11",
+      "R12",
+      "R13",
+      "R14",
+      "R15",
+      "R16",
+      "R17",
+      "R18",
+      "R20",
+      "R21"
+    ],
+    "excluded": {
+      "R07": "候補のため不採用",
+      "R19": "R08・R13に統合済み。再採番しない。"
+    }
+  },
+  "sha256": "7ba1915bf6ed58bc84266b1e603b0cbce3b518e9ebcf2882c8363d1368a3bcbe",
+  "adapters": {
+    "agent": {
+      "version": "0.2.0",
+      "sha256": {
+        "AGENTS.md": "22ab161d5914ede76a285b6465d414d3929f212a7402bceef25867eae571515b",
+        "SKILL.md": "7c60f48b5cad4554424e9a7b329dae0e0fe9c7ee2e39a34320136ecf35ec7a6b",
+        "install.mjs": "8086a97ca9d29f560ed369829012b3424ffa7718351718158e5c56c7f169b617"
+      }
+    },
+    "opengame": {
+      "version": "0.2.0",
+      "sha256": {
+        "SKILL.md": "fc29c60870f3b8553a3ff326e117601017df19cd3f9363365347697bf3619d46",
+        "integration.md": "f6dca0db2ba1d32c2ec3efb9af1a2406c773894be2528d111889e67a5c843d00",
+        "launch.mjs": "ead235bfe0690a6c9fea8853250248093c66e8edeb9bd7bdf8d66bc692dc5b22",
+        "scaffold.mjs": "0be8b97c625259f13432c7436ef86f8028f7ed868fed0884ffba0a7b2bac8c2d",
+        "system-prompt.md": "c066daa8a453d6ffad408fe3a919b9485770dc3baf5b58df105f66e577e4d55e"
+      }
+    }
+  }
+}

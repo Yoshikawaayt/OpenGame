@@ -17,6 +17,7 @@ import {
   type ToolInvocation,
   type ToolResult,
 } from './tools.js';
+import { checkResearchReview } from './ovgl-review.js';
 import type { Config } from '../config/config.js';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -103,6 +104,8 @@ class GenerateAssetsInvocation extends BaseToolInvocation<
   }
 
   async execute(signal: AbortSignal): Promise<ToolResult> {
+    const blocked = await checkResearchReview(this.config);
+    if (blocked) return blocked;
     try {
       this.ensureModelRouter();
     } catch (error) {

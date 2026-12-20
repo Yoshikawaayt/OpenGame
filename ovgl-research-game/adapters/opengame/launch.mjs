@@ -1,19 +1,23 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { renderDistribution } from '../../scripts/build.mjs';
+import { install } from '../../scripts/install.mjs';
+import { checkDistribution, sha256 } from '../../scripts/build.mjs';
 
 const adapter = fileURLToPath(new URL('./', import.meta.url));
-const repo = fileURLToPath(new URL('../../../', import.meta.url));
+const repo = process.env.OPENGAME_ROOT
+  ? resolve(process.env.OPENGAME_ROOT)
+  : fileURLToPath(new URL('../../../', import.meta.url));
 
 function read(path) {
   return readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 }
 
 function replaceRequired(text, needle, replacement) {
-  if (!text.includes(needle)) throw new Error(`Upstream prompt changed: ${needle}`);
+  if (!text.includes(needle))
+    throw new Error(`Upstream prompt changed: ${needle}`);
   return text.replace(needle, replacement);
 }
 
@@ -35,18 +39,19 @@ export function buildSystemPrompt() {
     throw new Error('Upstream scaffolding section changed.');
   }
   const scaffoldScript = join(adapter, 'scaffold.mjs').replaceAll('\\', '/');
-  prompt = prompt.slice(0, scaffoldStart) +
+  prompt =
+    prompt.slice(0, scaffoldStart) +
     `2. **Scaffold**: From the game project directory, use run_shell_command to run node "${scaffoldScript}" <archetype> with the classified archetype. This copies the upstream core, module and docs in order. If resuming an existing scaffold, reuse its files. Proceed to Phase 2.\n\n` +
     prompt.slice(phase2Start);
   prompt = replaceRequired(
     prompt,
-    '- `raw_user_requirement`: User\'s game idea',
+    "- `raw_user_requirement`: User's game idea",
     '- `raw_user_requirement`: Game idea and research conditions explicitly provided by the researcher',
   );
   prompt = replaceRequired(
     prompt,
     '4. **Save GDD** to `GAME_DESIGN.md` using `write_file` tool\n\n5. **Expand todos NOW**: GDD exists — replace the IMPLEMENT placeholder with **specific per-file todos** from GDD Section 5 (each todo = `COPY`/`UPDATE`/`CREATE`/`MERGE` + GDD section reference). Ensure READ and VERIFY phases are still present.',
-    `4. **Save only the content between <gdd-content> tags** to GAME_DESIGN_DRAFT.md. Preserve the draft.
+    `4. **Read GAME_DESIGN_DRAFT.md** saved by generate_gdd. Preserve the original text.
 
 ### Phase 2.5: Research requirements review
 
@@ -70,36 +75,110 @@ When the specification permits implementation, reflect it in the six-section GDD
     '22. `npm run dev` - Visual verification\n23. Follow research/verification.md and record requirement-level results and evidence, including unperformed checks.',
   );
   prompt = prompt
-    .replaceAll('{TEMPLATES_DIR}', join(repo, 'agent-test', 'templates').replaceAll('\\', '/'))
-    .replaceAll('{DOCS_DIR}', join(repo, 'agent-test', 'docs').replaceAll('\\', '/'));
-  return read(join(adapter, 'system-prompt.md')) + '\n\n---\n\n' + prompt.trim() + '\n';
+    .replaceAll('classify-game-type', 'classify_game_type')
+    .replaceAll('generate-game-assets', 'generate_game_assets')
+    .replaceAll('generate-tilemap', 'generate_tilemap')
+    .replaceAll(
+      '{TEMPLATES_DIR}',
+      join(repo, 'agent-test', 'templates').replaceAll('\\', '/'),
+    )
+    .replaceAll(
+      '{DOCS_DIR}',
+      join(repo, 'agent-test', 'docs').replaceAll('\\', '/'),
+    );
+  return (
+    read(join(adapter, 'system-prompt.md')) +
+    '\n\n---\n\n' +
+    prompt.trim() +
+    '\n'
+  );
 }
 
-export function prepareProject(project) {
-  const skill = join(project, '.qwen', 'skills', 'ovgl-research-game');
-  const systemPrompt = join(project, '.qwen', 'system.md');
-  const instructions = read(join(repo, 'ovgl-research-game', 'dist', 'ovgl-instructions.md'));
-  if (instructions !== renderDistribution()) {
-    throw new Error('Shared distribution is stale. Run node ovgl-research-game/scripts/build.mjs before preparing the project.');
+const skillDir = '.qwen/skills/ovgl-research-game';
+const inputFile = 'research/input.md';
+const resumeText =
+  '保存した初期入力と研究記録を読み、未解決事項と直前の工程から再開してください。';
+
+export function prepareProject(project, prompt) {
+  const { instructions, manifest } = checkDistribution();
+  const system = buildSystemPrompt();
+  const files = {
+    '.qwen/system.md': system,
+    [skillDir + '/SKILL.md']: read(join(adapter, 'SKILL.md')),
+    [skillDir + '/integration.md']: read(join(adapter, 'integration.md')),
+    [skillDir + '/ovgl-instructions.md']: instructions,
+  };
+  const version = JSON.parse(
+    readFileSync(join(repo, 'package.json'), 'utf8'),
+  ).version;
+  const record = {
+    opengame: version,
+    ovgl: manifest.version,
+    sha256: manifest.sha256,
+    adapter: manifest.adapters.opengame,
+    systemSha256: sha256(system),
+  };
+  files['research/distribution.json'] = JSON.stringify(record, null, 2) + '\n';
+  if (prompt !== undefined) {
+    if (!prompt.trim()) throw new Error('Empty initial prompt.');
+    files[inputFile] = prompt;
   }
-  const files = new Map([
-    [systemPrompt, buildSystemPrompt()],
-    [join(skill, 'SKILL.md'), read(join(adapter, 'SKILL.md'))],
-    [join(skill, 'integration.md'), read(join(adapter, 'integration.md'))],
-    [join(skill, 'ovgl-instructions.md'), instructions],
-  ]);
-  // Preserve the instructions used by an existing session and avoid overwriting custom settings.
-  for (const [path, content] of files) {
-    if (existsSync(path) && read(path) !== content) {
-      throw new Error(`Existing file differs: ${path}. Prepare a new project to use the changed package.`);
+  install(project, files);
+  return {
+    systemPrompt: join(project, '.qwen/system.md'),
+    skill: join(project, skillDir),
+    record,
+  };
+}
+
+export function planLaunch(values) {
+  const project = resolve(values.project);
+  const only = values['prepare-only'];
+  const fromFile = values['prompt-file'];
+  if (
+    [values.prompt, fromFile, values.resume].filter(
+      (v) => v !== undefined && v !== false,
+    ).length > 1
+  ) {
+    throw new Error('Choose one: --prompt, --prompt-file, --resume.');
+  }
+  const prompt =
+    fromFile === undefined
+      ? values.prompt
+      : readFileSync(resolve(fromFile), 'utf8');
+  if (values.resume) {
+    if (
+      !existsSync(join(project, inputFile)) ||
+      !readFileSync(join(project, inputFile), 'utf8').trim()
+    ) {
+      throw new Error('Cannot resume without research/input.md.');
     }
+  } else if (!only && prompt === undefined) {
+    throw new Error(
+      'Initial launch requires --prompt or --prompt-file. Use --resume only for existing runs.',
+    );
   }
-  for (const [path, content] of files) {
-    mkdirSync(dirname(path), { recursive: true });
-    if (!existsSync(path)) writeFileSync(path, content, 'utf8');
-  }
-  mkdirSync(join(project, 'research'), { recursive: true });
-  return { systemPrompt, skill };
+  const { systemPrompt, record } = prepareProject(project, prompt);
+  const cli = join(repo, 'dist', 'cli.js');
+  return {
+    project,
+    record,
+    cli,
+    args: [
+      cli,
+      '--experimental-skills',
+      '-i',
+      values.resume ? resumeText : prompt,
+    ],
+    env: {
+      ...process.env,
+      OPENGAME_ROOT: repo,
+      QWEN_SYSTEM_MD: systemPrompt,
+      OPENGAME_OVGL_RESEARCH_MODE: '1',
+      GAME_TEMPLATES_DIR: join(repo, 'agent-test', 'templates'),
+      GAME_DOCS_DIR: join(repo, 'agent-test', 'docs'),
+    },
+  };
 }
 
 function main() {
@@ -107,40 +186,37 @@ function main() {
     options: {
       project: { type: 'string' },
       prompt: { type: 'string' },
+      'prompt-file': { type: 'string' },
       'prepare-only': { type: 'boolean' },
+      resume: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
-  if (values.help || !values.project) {
-    console.log('Usage: node launch.mjs --project <directory> [--prepare-only] [--prompt <text>]');
+  if (values.help || !values.project?.trim()) {
+    console.log(
+      'Usage: node launch.mjs --project <dir> [--prepare-only] (--prompt <text> | --prompt-file <path> | --resume)',
+    );
     if (!values.help) process.exitCode = 1;
     return;
   }
-  const project = resolve(values.project);
-  const { systemPrompt } = prepareProject(project);
-  console.log(`OVGL research mode prepared: ${project}`);
+  const { project, record, cli, args, env } = planLaunch(values);
+  console.log('OVGL research mode prepared:', project, record.sha256);
   if (values['prepare-only']) return;
-  const cli = join(repo, 'dist', 'cli.js');
-  if (!existsSync(cli)) throw new Error('Local CLI is not built. Run npm ci (or npm run bundle) in the OpenGame repository first.');
-  const result = spawnSync(process.execPath, [
-    cli, '--experimental-skills', '-i',
-    values.prompt ?? '研究用ゲームの設計を開始します。OVGLの共通指示に従って進めてください。既存の研究記録があれば再開してください。',
-  ], {
+  if (!existsSync(cli))
+    throw new Error('Local CLI is not built. Run npm run bundle in OpenGame.');
+  const result = spawnSync(process.execPath, args, {
     cwd: project,
-    env: {
-      ...process.env,
-      QWEN_SYSTEM_MD: systemPrompt,
-      OPENGAME_OVGL_RESEARCH_MODE: '1',
-      GAME_TEMPLATES_DIR: join(repo, 'agent-test', 'templates'),
-      GAME_DOCS_DIR: join(repo, 'agent-test', 'docs'),
-    },
+    env,
     stdio: 'inherit',
   });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   try {
     main();
   } catch (error) {

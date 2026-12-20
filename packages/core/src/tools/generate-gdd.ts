@@ -80,13 +80,26 @@ class GenerateGDDInvocation extends BaseToolInvocation<
 
   async execute(signal: AbortSignal): Promise<ToolResult> {
     try {
+      const research = process.env.OPENGAME_OVGL_RESEARCH_MODE === '1';
+      const draft = path.join(this.config.getProjectRoot(), 'GAME_DESIGN_DRAFT.md');
+      if (research) {
+        const existing = await fs.stat(draft).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+          return undefined;
+        });
+        if (existing) {
+          const message = 'Preserve GAME_DESIGN_DRAFT.md. Read the existing draft and resume Phase 2.5 from research/review.md.';
+          return { llmContent: message, returnDisplay: message };
+        }
+      }
       const systemPrompt = await this.buildSystemPrompt();
       const userPrompt = this.buildUserPrompt();
 
       const result = await this.callModel(systemPrompt, userPrompt, signal);
       const response = this.formatResult(result);
 
-      if (process.env.OPENGAME_OVGL_RESEARCH_MODE === '1') {
+      if (research) {
+        await fs.writeFile(draft, response, { flag: 'wx' });
         return {
           llmContent: `<gdd-content>
 ${response}
@@ -94,7 +107,7 @@ ${response}
 
 <system-reminder>
 GDD DRAFT GENERATED for archetype: **${this.params.archetype}**
-Save the content between <gdd-content> tags to GAME_DESIGN_DRAFT.md.
+Original output saved to GAME_DESIGN_DRAFT.md. Keep it unchanged.
 Proceed to Phase 2.5 and follow the loaded ovgl-research-game skill.
 If a research decision is required, record the question and wait for the user's answer.
 Proceed to Phase 3 only after the research specification permits implementation and the final GAME_DESIGN.md is saved.
@@ -179,47 +192,27 @@ DO NOT STOP. CONTINUE TO PHASE 3 NOW.
       }
     }
 
-    // Load core GDD rules
-    let coreRules = '';
-    if (docsDir) {
-      try {
-        coreRules = await fs.readFile(
-          path.join(docsDir, 'gdd', 'core.md'),
-          'utf-8',
-        );
-        console.log(`[GenerateGDD] Loaded core.md`);
-      } catch {
-        console.warn(`[GenerateGDD] core.md not found, using built-in`);
+    // Prefer project documentation. Scaffolding may have copied only some files.
+    const roots = new Set([docsDir, process.env.GAME_DOCS_DIR]);
+    const readDoc = async (...parts: string[]): Promise<string> => {
+      for (const root of roots) {
+        if (!root) continue;
+        const file = path.join(root, ...parts);
+        try {
+          const content = await fs.readFile(file, 'utf-8');
+          console.log('[GenerateGDD] Loaded', file);
+          return content;
+        } catch {
+          // Try the configured documentation before using built-in rules.
+        }
       }
-    }
+      console.warn('[GenerateGDD] Missing', parts.join('/'));
+      return '';
+    };
 
-    // Load archetype-specific design rules (game designer perspective)
-    let designRules = '';
-    if (docsDir) {
-      try {
-        designRules = await fs.readFile(
-          path.join(docsDir, 'modules', archetype, 'design_rules.md'),
-          'utf-8',
-        );
-        console.log(`[GenerateGDD] Loaded ${archetype}/design_rules.md`);
-      } catch {
-        console.warn(`[GenerateGDD] ${archetype}/design_rules.md not found`);
-      }
-    }
-
-    // Load archetype-specific template API (code capabilities)
-    let templateApi = '';
-    if (docsDir) {
-      try {
-        templateApi = await fs.readFile(
-          path.join(docsDir, 'modules', archetype, 'template_api.md'),
-          'utf-8',
-        );
-        console.log(`[GenerateGDD] Loaded ${archetype}/template_api.md`);
-      } catch {
-        console.warn(`[GenerateGDD] ${archetype}/template_api.md not found`);
-      }
-    }
+    const coreRules = await readDoc('gdd', 'core.md');
+    const designRules = await readDoc('modules', archetype, 'design_rules.md');
+    const templateApi = await readDoc('modules', archetype, 'template_api.md');
 
     // Build combined prompt
     let prompt = `# Game Design Document Generator
@@ -1264,7 +1257,9 @@ export class GenerateGDDTool extends BaseDeclarativeTool<
         properties: {
           raw_user_requirement: {
             type: 'string',
-            description: "The user's game idea or description.",
+            description: process.env.OPENGAME_OVGL_RESEARCH_MODE === '1'
+              ? 'Game idea and all confirmed research conditions, including answers. This model cannot see the conversation.'
+              : "The user's game idea or description.",
           },
           archetype: {
             type: 'string',

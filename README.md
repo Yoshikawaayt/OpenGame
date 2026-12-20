@@ -250,7 +250,7 @@ Together they let the agent move from "writes plausible code" to "ships a workin
 
 ## OVGL Research Game Prototype
 
-This fork includes an experimental OVGL research-game design instruction package with replaceable provisional requirements, a standalone Markdown distribution, and an OpenGame adapter for interactive review of the GDD before implementation.
+This fork includes an experimental OVGL research-game design instruction package with 19 requirements, a standalone Markdown distribution, a project-local agent skill, and an opt-in OpenGame adapter for interactive review of the GDD before asset generation.
 
 - [共通指示パッケージと利用方法](ovgl-research-game/README.md)
 - [共通指示（Markdown）](ovgl-research-game/dist/ovgl-instructions.md)

@@ -2,24 +2,36 @@ import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const repo = fileURLToPath(new URL('../../../', import.meta.url));
-const archetypes = ['platformer', 'top_down', 'grid_logic', 'tower_defense', 'ui_heavy'];
+const repo = process.env.OPENGAME_ROOT
+  ? resolve(process.env.OPENGAME_ROOT)
+  : fileURLToPath(new URL('../../../', import.meta.url));
+const archetypes = [
+  'platformer',
+  'top_down',
+  'grid_logic',
+  'tower_defense',
+  'ui_heavy',
+];
 
 export function scaffold(project, archetype) {
-  if (!archetypes.includes(archetype)) throw new Error(`Unknown game archetype: ${archetype}`);
+  if (!archetypes.includes(archetype))
+    throw new Error(`Unknown game archetype: ${archetype}`);
   const templates = join(repo, 'agent-test', 'templates');
   const docs = join(repo, 'agent-test', 'docs');
   const core = join(templates, 'core');
   const moduleCode = join(templates, 'modules', archetype, 'src');
   const moduleDocs = join(docs, 'modules', archetype);
   for (const path of [core, moduleCode, moduleDocs]) {
-    if (!existsSync(path)) throw new Error(`Missing upstream template: ${path}`);
+    if (!existsSync(path))
+      throw new Error(`Missing upstream template: ${path}`);
   }
   const coreFiles = readdirSync(core).filter((name) => !name.startsWith('.'));
   const targets = [...coreFiles, 'docs'];
   const conflicts = targets.filter((name) => existsSync(join(project, name)));
   if (conflicts.length > 0) {
-    throw new Error(`Scaffolding would overwrite existing project files: ${conflicts.join(', ')}. Use a fresh game project or resume its existing scaffold.`);
+    throw new Error(
+      `Scaffolding would overwrite existing project files: ${conflicts.join(', ')}. Use a fresh game project or resume its existing scaffold.`,
+    );
   }
   mkdirSync(project, { recursive: true });
   for (const name of coreFiles) {
@@ -32,10 +44,15 @@ export function scaffold(project, archetype) {
   for (const name of ['asset_protocol.md', 'debug_protocol.md']) {
     cpSync(join(docs, name), join(project, 'docs', name));
   }
-  cpSync(moduleDocs, join(project, 'docs', 'modules', archetype), { recursive: true });
+  cpSync(moduleDocs, join(project, 'docs', 'modules', archetype), {
+    recursive: true,
+  });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   try {
     scaffold(process.cwd(), process.argv[2]);
     console.log(`Scaffolded ${process.argv[2]} in ${process.cwd()}`);
