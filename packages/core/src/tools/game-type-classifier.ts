@@ -254,7 +254,15 @@ Remember: Think about GRAVITY, PERSPECTIVE, and MOVEMENT TYPE. Output JSON only.
     try {
       const parsed = JSON.parse(jsonStr);
       return {
-        archetype: parsed.archetype || 'platformer',
+        archetype: [
+          'platformer',
+          'top_down',
+          'grid_logic',
+          'tower_defense',
+          'ui_heavy',
+        ].includes(parsed.archetype)
+          ? parsed.archetype
+          : 'platformer',
         reasoning: parsed.reasoning || 'No reasoning provided',
         physicsProfile: parsed.physicsProfile || {
           hasGravity: true,
@@ -316,7 +324,8 @@ Then generate a GDD draft for the user's game idea and specified research condit
     }
     // Use environment variables if available, fallback to relative paths
     const templatesDir = process.env.GAME_TEMPLATES_DIR || '../../templates';
-    const docsDir = process.env.GAME_DOCS_DIR || '../../docs';
+    const script =
+      templatesDir.replaceAll('\\', '/') + '/../scripts/scaffold.mjs';
 
     return `<classification>
 Archetype: ${result.archetype}
@@ -331,33 +340,19 @@ Physics Profile:
 <system-reminder>
 GAME TYPE CLASSIFIED: **${result.archetype}**
 
-## Next Step: Scaffold Templates (FOUR commands)
+## Next Step: Scaffold Templates
 
-Run these commands NOW:
+Run from the project root using run_shell_command (omit directory):
+\`node "${script}" ${result.archetype}\`
 
-\`\`\`bash
-# Step 1: Copy core template (creates src/, public/, config files)
-cp -r ${templatesDir}/core/* ./
-
-# Step 2: Copy module-specific code INTO src/ (ADDITIVE merge)
-cp -r ${templatesDir}/modules/${result.archetype}/src/* ./src/
-
-# Step 3: Copy core documentation
-mkdir -p docs/gdd
-cp ${docsDir}/gdd/core.md docs/gdd/
-cp ${docsDir}/asset_protocol.md ${docsDir}/debug_protocol.md docs/
-
-# Step 4: Copy module-specific documentation
-mkdir -p docs/modules/${result.archetype}
-cp -r ${docsDir}/modules/${result.archetype}/* docs/modules/${result.archetype}/
-\`\`\`
+Check that the copy succeeded. Reuse existing files on resume. Before the first build run \`npm install --no-audit --no-fund\` in the game project.
 
 ## After Scaffolding: Proceed to Phase 2 (GDD Generation)
 
 **Do NOT read template source files yet** — template code is only read in Phase 5 (Implementation).
 Reading now wastes context window.
 
-Next: Call \`generate-gdd\` tool with:
+Next: Call \`generate_gdd\` tool with:
 - \`raw_user_requirement\`: User's game idea
 - \`archetype\`: "${result.archetype}"
 </system-reminder>`;

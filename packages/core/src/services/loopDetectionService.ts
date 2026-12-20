@@ -91,6 +91,7 @@ export class LoopDetectionService {
   private turnsInCurrentPrompt = 0;
   private llmCheckInterval = DEFAULT_LLM_CHECK_INTERVAL;
   private lastCheckTurn = 0;
+  private pendingLoopConfirmation = false;
 
   // Session-level disable flag
   private disabledForSession = false;
@@ -437,6 +438,24 @@ export class LoopDetectionService {
 
     if (typeof result['confidence'] === 'number') {
       if (result['confidence'] > 0.9) {
+        // A sequence of distinct successful edits can look repetitive. Give the
+        // model one short interval to confirm, never bypass exact loop checks.
+        const recentWrite = trimmedHistory
+          .slice(-10)
+          .some((entry) =>
+            entry.parts?.some(
+              ({ functionResponse: response }) =>
+                (response?.name === 'edit' ||
+                  response?.name === 'write_file') &&
+                response.response?.['output'] &&
+                !response.response['error'],
+            ),
+          );
+        if (recentWrite && !this.pendingLoopConfirmation) {
+          this.pendingLoopConfirmation = true;
+          this.llmCheckInterval = MIN_LLM_CHECK_INTERVAL;
+          return false;
+        }
         if (typeof result['reasoning'] === 'string' && result['reasoning']) {
           console.warn(result['reasoning']);
         }
@@ -446,6 +465,7 @@ export class LoopDetectionService {
         );
         return true;
       } else {
+        this.pendingLoopConfirmation = false;
         this.llmCheckInterval = Math.round(
           MIN_LLM_CHECK_INTERVAL +
             (MAX_LLM_CHECK_INTERVAL - MIN_LLM_CHECK_INTERVAL) *
@@ -484,5 +504,6 @@ export class LoopDetectionService {
     this.turnsInCurrentPrompt = 0;
     this.llmCheckInterval = DEFAULT_LLM_CHECK_INTERVAL;
     this.lastCheckTurn = 0;
+    this.pendingLoopConfirmation = false;
   }
 }

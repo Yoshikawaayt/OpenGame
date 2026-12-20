@@ -83,12 +83,41 @@ afterEach(() => {
 
 it('D keeps normal classification and direct Phase 3, without research files', async () => {
   vi.stubEnv(mode, undefined);
-  expect((await classify()).llmContent).toContain('Scaffold Templates');
+  vi.stubEnv('GAME_TEMPLATES_DIR', 'C:/test folder/agent-test/templates');
+  const instructions = (await classify()).llmContent;
+  expect(instructions).toContain('Scaffold Templates');
+  expect(instructions).toContain(
+    'node "C:/test folder/agent-test/templates/../scripts/scaffold.mjs" grid_logic',
+  );
+  expect(instructions).toContain('npm install');
+  expect(instructions).not.toContain('cp -r');
   const result = await design();
   expect(result.llmContent).toContain('CONTINUE TO PHASE 3 NOW');
   expect(result.llmContent).not.toContain('Phase 2.5');
   expect(existsSync(join(root, 'GAME_DESIGN_DRAFT.md'))).toBe(false);
   expect(await checkResearchReview(config)).toBeUndefined();
+});
+
+it('fills missing GDD documents without replacing project rules', async () => {
+  vi.stubEnv(mode, undefined);
+  const fallback = join(root, 'fallback');
+  vi.stubEnv('GAME_DOCS_DIR', fallback);
+  mkdirSync(join(root, 'docs/gdd'), { recursive: true });
+  mkdirSync(join(fallback, 'gdd'), { recursive: true });
+  mkdirSync(join(fallback, 'modules/grid_logic'), { recursive: true });
+  writeFileSync(join(root, 'docs/gdd/core.md'), 'local-core-only');
+  writeFileSync(join(fallback, 'gdd/core.md'), 'fallback-core-only');
+  writeFileSync(
+    join(fallback, 'modules/grid_logic/template_api.md'),
+    'fallback-api-only',
+  );
+  await design();
+  const messages = JSON.stringify(
+    vi.mocked(sendAuxiliaryChat).mock.calls[0][3].messages,
+  );
+  expect(messages).toContain('local-core-only');
+  expect(messages).toContain('fallback-api-only');
+  expect(messages).not.toContain('fallback-core-only');
 });
 
 it('E forwards specified conditions, preserves the exact draft and does not regenerate on resume', async () => {

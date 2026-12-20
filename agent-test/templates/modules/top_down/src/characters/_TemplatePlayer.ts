@@ -25,7 +25,7 @@ import { BasePlayer, type PlayerConfig } from './BasePlayer';
 import * as utils from '../utils';
 // CRITICAL: Use DEFAULT import for JSON, then destructure with safe defaults
 import gameConfig from '../gameConfig.json';
-const playerConfig = (gameConfig.playerConfig ?? {
+const defaults = {
   maxHealth: { value: 100 },
   walkSpeed: { value: 200 },
   attackDamage: { value: 25 },
@@ -34,7 +34,10 @@ const playerConfig = (gameConfig.playerConfig ?? {
   dashSpeed: { value: 500 },
   dashDuration: { value: 200 },
   dashCooldown: { value: 1000 },
-}) as any;
+};
+const playerConfig = (gameConfig as typeof gameConfig & {
+  playerConfig?: typeof defaults;
+}).playerConfig ?? defaults;
 
 // Optional: Import custom behaviors if needed
 // import { ShieldBehavior } from '../behaviors/ShieldBehavior';

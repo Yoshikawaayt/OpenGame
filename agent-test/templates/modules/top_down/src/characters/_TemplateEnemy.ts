@@ -26,11 +26,14 @@ import { BaseEnemy, type EnemyConfig } from './BaseEnemy';
 import gameConfig from '../gameConfig.json';
 
 // Extract config with safe defaults in case values are missing
-const enemyConfig = gameConfig.enemyConfig ?? {
+const defaults = {
   maxHealth: { value: 100 },
   walkSpeed: { value: 80 },
   damage: { value: 10 },
 };
+const enemyConfig = (gameConfig as typeof gameConfig & {
+  enemyConfig?: typeof defaults;
+}).enemyConfig ?? defaults;
 
 export class _TemplateEnemy extends BaseEnemy {
   constructor(scene: Phaser.Scene, x: number, y: number) {

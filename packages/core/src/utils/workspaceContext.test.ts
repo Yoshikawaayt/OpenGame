@@ -121,6 +121,14 @@ describe('WorkspaceContext with real filesystem', () => {
       expect(workspaceContext.isPathWithinWorkspace(validPath2)).toBe(true);
     });
 
+    it('accepts forward slash workspace paths but rejects sibling prefixes', () => {
+      const workspace = new WorkspaceContext(cwd);
+      expect(workspace.isPathWithinWorkspace(cwd.replaceAll('\\', '/'))).toBe(
+        true,
+      );
+      expect(workspace.isPathWithinWorkspace(cwd + '-other')).toBe(false);
+    });
+
     it('should reject paths outside workspace', () => {
       const workspaceContext = new WorkspaceContext(cwd, [otherDir]);
       const invalidPath = path.join(tempDir, 'outside-workspace', 'file.txt');

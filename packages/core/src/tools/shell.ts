@@ -297,14 +297,17 @@ export class ShellToolInvocation extends BaseToolInvocation<
       }
 
       const summarizeConfig = this.config.getSummarizeToolOutputConfig();
-      const executionError = result.error
-        ? {
-            error: {
-              message: result.error.message,
-              type: ToolErrorType.SHELL_EXECUTE_ERROR,
-            },
-          }
-        : {};
+      const failed =
+        !result.aborted && result.exitCode != null && result.exitCode !== 0;
+      const executionError =
+        result.error || failed
+          ? {
+              error: {
+                message: result.error?.message ?? llmContent.slice(-8192),
+                type: ToolErrorType.SHELL_EXECUTE_ERROR,
+              },
+            }
+          : {};
       if (summarizeConfig && summarizeConfig[ShellTool.Name]) {
         const summary = await summarizeToolOutput(
           llmContent,
@@ -414,7 +417,7 @@ function getShellToolDescription(): string {
       Process Group PGID: Process group started or \`(none)\``;
 
   if (os.platform() === 'win32') {
-    return `This tool executes a given shell command as \`cmd.exe /c <command>\`. Command can start background processes using \`start /b\`.${toolDescription}`;
+    return `This tool executes a given shell command as \`cmd.exe /c <command>\`. Use cmd built-ins or explicitly invoke powershell.exe -NoProfile -Command for PowerShell cmdlets. Do not use Bash cp or mkdir -p. Command can start background processes using \`start /b\`.${toolDescription}`;
   } else {
     return `This tool executes a given shell command as \`bash -c <command>\`. Command can start background processes using \`&\`. Command is executed as a subprocess that leads its own process group. Command process group can be terminated as \`kill -- -PGID\` or signaled as \`kill -s SIGNAL -- -PGID\`.${toolDescription}`;
   }
@@ -502,12 +505,11 @@ export class ShellTool extends BaseDeclarativeTool<
       if (!path.isAbsolute(params.directory)) {
         return 'Directory must be an absolute path.';
       }
-      const workspaceDirs = this.config.getWorkspaceContext().getDirectories();
-      const isWithinWorkspace = workspaceDirs.some((wsDir) =>
-        params.directory!.startsWith(wsDir),
-      );
-
-      if (!isWithinWorkspace) {
+      if (
+        !this.config
+          .getWorkspaceContext()
+          .isPathWithinWorkspace(params.directory)
+      ) {
         return `Directory '${params.directory}' is not within any of the registered workspace directories.`;
       }
     }

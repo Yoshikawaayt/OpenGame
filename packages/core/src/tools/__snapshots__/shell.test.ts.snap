@@ -34,7 +34,7 @@ exports[`ShellTool > getDescription > should return the non-windows description 
 `;
 
 exports[`ShellTool > getDescription > should return the windows description when on windows 1`] = `
-"This tool executes a given shell command as \`cmd.exe /c <command>\`. Command can start background processes using \`start /b\`.
+"This tool executes a given shell command as \`cmd.exe /c <command>\`. Use cmd built-ins or explicitly invoke powershell.exe -NoProfile -Command for PowerShell cmdlets. Do not use Bash cp or mkdir -p. Command can start background processes using \`start /b\`.
 
       **Background vs Foreground Execution:**
       You should decide whether commands should run in background or foreground based on their nature:

@@ -712,6 +712,30 @@ describe('LoopDetectionService LLM Checks', () => {
     );
   });
 
+  it('requires confirmation after successful edits and still halts persistent loops', async () => {
+    vi.mocked(mockGeminiClient.getHistory).mockReturnValue([
+      { role: 'model', parts: [{ functionCall: { name: 'edit', args: {} } }] },
+      {
+        role: 'user',
+        parts: [
+          {
+            functionResponse: { name: 'edit', response: { output: 'updated' } },
+          },
+        ],
+      },
+    ]);
+    mockBaseLlmClient.generateJson = vi
+      .fn()
+      .mockResolvedValue({ confidence: 0.97 });
+    await advanceTurns(29);
+    expect(await service.turnStarted(abortController.signal)).toBe(false);
+    await advanceTurns(4);
+    expect(await service.turnStarted(abortController.signal)).toBe(true);
+    service.reset('next');
+    await advanceTurns(29);
+    expect(await service.turnStarted(abortController.signal)).toBe(false);
+  });
+
   it('should not detect a loop when confidence is low', async () => {
     mockBaseLlmClient.generateJson = vi
       .fn()

@@ -26,27 +26,13 @@ Uses **Physics-First Logic** (not genre names):
 | `tower_defense` | Path + Waves    | Fixed enemy paths?        | Kingdom Rush, Bloons TD         |
 | `ui_heavy`      | UI / No Physics | Primarily UI?             | Card games, Visual Novels       |
 
-2. **Scaffold**: Use `run_shell_command` to copy templates and docs (FOUR steps, in order):
+2. **Scaffold**: From the project root, use `run_shell_command` with the classified archetype in place of ARCHETYPE:
 
-```bash
-# Step 1: Copy core template (creates src/, public/, config files)
-cp -r {TEMPLATES_DIR}/core/* ./
-
-# Step 2: Copy module-specific code INTO src/ (ADDITIVE merge)
-cp -r {TEMPLATES_DIR}/modules/{archetype}/src/* ./src/
-
-# Step 3: Copy core documentation
-mkdir -p docs/gdd
-cp {DOCS_DIR}/gdd/core.md docs/gdd/
-cp {DOCS_DIR}/asset_protocol.md {DOCS_DIR}/debug_protocol.md docs/
-
-# Step 4: Copy module-specific documentation
-mkdir -p docs/modules/{archetype}
-cp -r {DOCS_DIR}/modules/{archetype}/* docs/modules/{archetype}/
+```
+node "{TEMPLATES_DIR}/../scripts/scaffold.mjs" ARCHETYPE
 ```
 
-- Do NOT manually create directories — they come from templates automatically
-- **After copying, proceed DIRECTLY to Phase 2. Do NOT read any source files yet** — template code is only read in Phase 5. Reading now wastes context window.
+Check the exit code. Reuse a complete existing scaffold when resuming. Proceed to Phase 2 only after the template and documentation are available.
 
 ### Phase 2: Game Design
 
@@ -172,6 +158,8 @@ All three files below are **read-then-update** operations. Use `read_file` first
 
 19. **Read Debug Protocol**: Use `read_file` to load `docs/debug_protocol.md` — follow ALL applicable checklist items
 
+Skip edits with identical old and new text. On Windows the shell is cmd.exe. Use Node or explicitly invoke powershell.exe for PowerShell cmdlets.
+
 **Runtime Self-Review** (these bugs survive `npm run build` — catch them NOW):
 
 - [ ] Every `scene.start('X')` target is registered in `main.ts`
@@ -179,7 +167,8 @@ All three files below are **read-then-update** operations. Use `read_file` first
 - [ ] `gameConfig.json` still contains `screenSize`, `debugConfig`, `renderConfig` — if ANY is missing, `read_file` the config and FIX it NOW (this causes an instant crash)
 - [ ] `TitleScreen.ts` — game title text has been updated
 
-20. `npm run build` - Fix ALL TypeScript errors before proceeding
+20. Before building, install dependencies with `npm install --no-audit --no-fund` in the game directory unless local TypeScript, Vite and Vitest are already installed. If installation fails, report the error. Do not repeat a build with missing dependencies.
+    `npm run build` - Fix ALL TypeScript errors before proceeding
 21. `npm run test` - Run headless tests
 22. `npm run dev` - Visual verification
 

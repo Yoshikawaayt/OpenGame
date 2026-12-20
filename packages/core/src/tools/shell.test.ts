@@ -142,6 +142,22 @@ describe('ShellTool', () => {
       );
     });
 
+    it('delegates normalized directory checks to the workspace boundary', () => {
+      const workspace = createMockWorkspaceContext('/test/dir');
+      vi.mocked(workspace.isPathWithinWorkspace).mockReturnValue(false);
+      (mockConfig.getWorkspaceContext as Mock).mockReturnValue(workspace);
+      expect(() =>
+        shellTool.build({
+          command: 'dir',
+          directory: '/test/dir-other',
+          is_background: false,
+        }),
+      ).toThrow(/not within/);
+      expect(workspace.isPathWithinWorkspace).toHaveBeenCalledWith(
+        '/test/dir-other',
+      );
+    });
+
     it('should return an invocation for a valid absolute directory path', () => {
       (mockConfig.getWorkspaceContext as Mock).mockReturnValue(
         createMockWorkspaceContext('/test/dir', ['/another/workspace']),
@@ -424,6 +440,21 @@ describe('ShellTool', () => {
       expect(result.error).toBeDefined();
       expect(result.error?.type).toBe(ToolErrorType.SHELL_EXECUTE_ERROR);
       expect(result.error?.message).toBe('command failed');
+    });
+
+    it('reports nonzero exit codes with the command output even without a spawn error', async () => {
+      const pending = shellTool
+        .build({ command: 'npm run build', is_background: false })
+        .execute(mockAbortSignal);
+      resolveShellExecution({
+        exitCode: 1,
+        output: 'tsc missing',
+        error: null,
+      });
+      const result = await pending;
+      expect(result.error?.type).toBe(ToolErrorType.SHELL_EXECUTE_ERROR);
+      expect(result.error?.message).toContain('tsc missing');
+      expect(result.error?.message).toContain('Exit Code: 1');
     });
 
     it('should throw an error for invalid parameters', () => {

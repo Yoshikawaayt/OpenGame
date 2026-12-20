@@ -168,13 +168,12 @@ export class GameOverUIScene extends Phaser.Scene {
 
   /** Stop BGM (supports both backgroundMusic and bgm property names) */
   private stopBgmAndCleanup(sceneKey: string): void {
-    const scene = this.scene.get(sceneKey) as
-      | Record<string, unknown>
-      | undefined;
+    const scene = this.scene.get(sceneKey) as Phaser.Scene & {
+      backgroundMusic?: { stop?: () => void };
+      bgm?: { stop?: () => void };
+    };
     const bgm = scene?.backgroundMusic ?? scene?.bgm;
-    if (bgm && typeof (bgm as { stop?: () => void }).stop === 'function') {
-      (bgm as { stop: () => void }).stop();
-    }
+    if (typeof bgm?.stop === 'function') bgm.stop();
     this.input.off('pointerdown');
     if (this.enterKey) this.enterKey.off('down');
     if (this.spaceKey) this.spaceKey.off('down');
