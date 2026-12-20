@@ -10,6 +10,9 @@ import { getPty } from '../utils/getPty.js';
 import { spawn as cpSpawn } from 'node:child_process';
 import { TextDecoder } from 'node:util';
 import os from 'node:os';
+import path from 'node:path';
+import { closeSync, openSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import type { IPty } from '@lydell/node-pty';
 import { getCachedEncodingForBuffer } from '../utils/systemEncoding.js';
 import { isBinary } from '../utils/textUtils.js';
@@ -51,6 +54,7 @@ export interface ShellExecutionHandle {
 }
 
 export interface ShellExecutionConfig {
+  background?: boolean;
   terminalWidth?: number;
   terminalHeight?: number;
   pager?: string;
@@ -124,6 +128,9 @@ export class ShellExecutionService {
     shouldUseNodePty: boolean,
     shellExecutionConfig: ShellExecutionConfig,
   ): Promise<ShellExecutionHandle> {
+    if (shellExecutionConfig.background && os.platform() === 'win32') {
+      return this.executeWindowsBackground(commandToExecute, cwd, abortSignal);
+    }
     if (shouldUseNodePty) {
       const ptyInfo = await getPty();
       if (ptyInfo) {
@@ -148,6 +155,82 @@ export class ShellExecutionService {
       onOutputEvent,
       abortSignal,
     );
+  }
+
+  private static executeWindowsBackground(
+    command: string,
+    cwd: string,
+    abortSignal: AbortSignal,
+  ): ShellExecutionHandle {
+    const logFile = path.join(
+      os.tmpdir(),
+      `opengame-shell-${randomUUID()}.log`,
+    );
+    if (abortSignal.aborted) {
+      return {
+        pid: undefined,
+        result: Promise.resolve({
+          rawOutput: Buffer.alloc(0),
+          output: '',
+          exitCode: null,
+          signal: null,
+          error: null,
+          aborted: true,
+          pid: undefined,
+          executionMethod: 'none',
+        }),
+      };
+    }
+    const logFd = openSync(logFile, 'wx');
+    try {
+      const child = cpSpawn(command, [], {
+        cwd,
+        shell: true,
+        windowsVerbatimArguments: true,
+        windowsHide: true,
+        // A detached cmd.exe on Windows drops inherited output handles.
+        // File-backed streams and unref allow the CLI to continue while retaining logs.
+        detached: false,
+        stdio: ['ignore', logFd, logFd],
+        env: {
+          ...process.env,
+          QWEN_CODE: '1',
+          TERM: 'xterm-256color',
+          PAGER: 'cat',
+        },
+      });
+      const result = new Promise<ShellExecutionResult>((resolve) => {
+        child.once('error', (error) =>
+          resolve({
+            rawOutput: Buffer.alloc(0),
+            output: '',
+            exitCode: null,
+            signal: null,
+            error,
+            aborted: false,
+            pid: child.pid,
+            executionMethod: 'child_process',
+          }),
+        );
+        child.once('spawn', () => {
+          const output = `Background process started (PID ${child.pid}). Output: ${logFile}`;
+          child.unref();
+          resolve({
+            rawOutput: Buffer.from(output),
+            output,
+            exitCode: 0,
+            signal: null,
+            error: null,
+            aborted: false,
+            pid: child.pid,
+            executionMethod: 'child_process',
+          });
+        });
+      });
+      return { pid: child.pid, result };
+    } finally {
+      closeSync(logFd);
+    }
   }
 
   private static childProcessFallback(

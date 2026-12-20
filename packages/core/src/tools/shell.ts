@@ -144,7 +144,11 @@ export class ShellToolInvocation extends BaseToolInvocation<
       let finalCommand = processedCommand;
 
       // If explicitly marked as background and doesn't already end with &, add it
-      if (shouldRunInBackground && !finalCommand.trim().endsWith('&')) {
+      if (
+        !isWindows &&
+        shouldRunInBackground &&
+        !finalCommand.trim().endsWith('&')
+      ) {
         finalCommand = finalCommand.trim() + ' &';
       }
 
@@ -212,7 +216,9 @@ export class ShellToolInvocation extends BaseToolInvocation<
           },
           signal,
           this.config.getShouldUseNodePtyShell(),
-          shellExecutionConfig ?? {},
+          isWindows && shouldRunInBackground
+            ? { ...shellExecutionConfig, background: true }
+            : (shellExecutionConfig ?? {}),
         );
 
       if (pid && setPidCallback) {
@@ -222,7 +228,9 @@ export class ShellToolInvocation extends BaseToolInvocation<
       const result = await resultPromise;
 
       const backgroundPIDs: number[] = [];
-      if (os.platform() !== 'win32') {
+      if (isWindows && shouldRunInBackground && !result.error && result.pid) {
+        backgroundPIDs.push(result.pid);
+      } else if (!isWindows) {
         if (fs.existsSync(tempFilePath)) {
           const pgrepLines = fs
             .readFileSync(tempFilePath, 'utf8')

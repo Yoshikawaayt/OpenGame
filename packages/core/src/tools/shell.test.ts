@@ -372,6 +372,29 @@ describe('ShellTool', () => {
       );
     });
 
+    it('launches Windows background commands without a Bash ampersand', async () => {
+      vi.mocked(os.platform).mockReturnValue('win32');
+      const invocation = shellTool.build({
+        command: 'npm run dev',
+        is_background: true,
+      });
+      const pending = invocation.execute(mockAbortSignal);
+      resolveShellExecution({
+        pid: 54321,
+        output: 'Background process started',
+      });
+      const result = await pending;
+      expect(mockShellExecutionService).toHaveBeenCalledWith(
+        'npm run dev',
+        '/test/dir',
+        expect.any(Function),
+        mockAbortSignal,
+        false,
+        { background: true },
+      );
+      expect(result.llmContent).toContain('Background PIDs: 54321');
+    });
+
     it('should not wrap command on windows', async () => {
       vi.mocked(os.platform).mockReturnValue('win32');
       const invocation = shellTool.build({
