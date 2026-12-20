@@ -171,6 +171,7 @@ Skip edits with identical old and new text. On Windows the shell is cmd.exe. Use
     `npm run build` - Fix ALL TypeScript errors before proceeding
 21. `npm run test` - Run headless tests
 22. `npm run dev` - Visual verification
+    Check that actual mouse clicks reach the start button and advance the first playable interaction. When using initUIDom, the overlay itself passes pointer input through to the canvas; interactive HTML controls or custom clickable elements need pointer-events: auto. A server-start or HTTP response alone is not a gameplay check.
 
 **If build fails**: Read the FULL error message, go to the exact file and line, fix the root cause. Do NOT guess.
 

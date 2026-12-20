@@ -349,6 +349,18 @@ export const initUIDom = (
     .dom(0, 0, 'div', 'width: 100%; height: 100%;')
     .setHTML(html);
   dom.pointerEvents = 'none';
+  // Allow native form controls to receive input while the surrounding overlay
+  // keeps passing pointer events through to the game canvas.
+  for (const control of dom.node.querySelectorAll<HTMLElement>(
+    'button, input, select, textarea, a[href], [role="button"]',
+  )) {
+    if (
+      !control.style.pointerEvents &&
+      !control.classList.contains('pointer-events-none')
+    ) {
+      control.style.pointerEvents = 'auto';
+    }
+  }
   dom.setOrigin(0, 0);
   dom.setScrollFactor(0);
   return dom;
